@@ -1,4 +1,4 @@
-const CACHE_NAME = "defter-ios-v3";
+const CACHE_NAME = "defter-ios-v4";
 const ASSETS = [
   "./",
   "./index.html",

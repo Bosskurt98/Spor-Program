@@ -1628,11 +1628,12 @@ body.theme-light .badge-banner.tier-green { background: #D1FAE5; color: #065F46;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 .timer-bar.done { background: var(--up); color: #FFFFFF; }
-.timer-left { display: flex; align-items: baseline; gap: 8px; }
-.timer-val { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.timer-lbl { font-size: 12px; color: var(--ink-muted); }
-.timer-bar.done .timer-lbl { color: rgba(255, 255, 255, 0.85); }
-.timer-actions { display: flex; align-items: center; gap: 6px; }
+.timer-left { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+.timer-val { font-size: 18px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.timer-lbl { font-size: 11.5px; color: var(--ink-muted); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.timer-bar.done .timer-lbl { color: rgba(255, 255, 255, 0.9); }
+.timer-bar.done .btn { background: rgba(255, 255, 255, 0.22); color: #FFFFFF; }
+.timer-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
 .modal-root {
   position: fixed;
@@ -5809,9 +5810,14 @@ html, body {
   let badgeBannerTimer = null;
   let demoAnimTimer = null;
   let timerInterval = null;
+  let timerStartTime = 0;
   let timerEndTime = 0;
-  let lastRenderedSec = -1;
+  let timerDurationSec = 90;
+  let timerNotified = false;
+  let lastRenderedKey = "";
   let wakeLockSentinel = null;
+  let clockOffsetMs = Number(store.clockOffsetMs || 0);
+  let worldClockSynced = false;
 
   const mainEl = document.getElementById("main-content");
   const modalRoot = document.getElementById("modal-root");
@@ -6163,12 +6169,63 @@ html, body {
     document.getElementById("btn-manage-profiles").addEventListener("click", openProfileManagerModal);
   }
 
-  // ---------- Rest Timer (Timestamp-based: never freezes when locked/backgrounded) ----------
+  // ---------- Rest Timer (World-Clock Timestamp-based) ----------
+  function worldNow() {
+    return Date.now() + clockOffsetMs;
+  }
+
+  function syncWorldClock(onDone) {
+    if (location.protocol !== "http:" && location.protocol !== "https:") {
+      if (onDone) onDone(false);
+      return;
+    }
+    const t0 = Date.now();
+    fetch("./?t=" + t0, { method: "HEAD", cache: "no-store" }).then(function (res) {
+      const dateHdr = res && res.headers ? res.headers.get("date") : null;
+      if (!dateHdr) { if (onDone) onDone(false); return; }
+      const srvMs = Date.parse(dateHdr);
+      const t1 = Date.now();
+      if (!Number.isFinite(srvMs)) { if (onDone) onDone(false); return; }
+      const diff = Math.round(srvMs - (t0 + t1) / 2);
+      // Ignore implausible >24h offsets; keep precise sub-second/minute server sync
+      if (Math.abs(diff) < 86400000) {
+        clockOffsetMs = diff;
+        worldClockSynced = true;
+        store.clockOffsetMs = clockOffsetMs;
+        persist();
+        if (timerEndTime) {
+          lastRenderedKey = "";
+          syncRestTimer();
+        }
+      }
+      if (onDone) onDone(true);
+    }).catch(function () {
+      if (onDone) onDone(false);
+    });
+  }
+
   function formatTime(sec) {
     const clamped = Math.max(0, Math.ceil(sec));
     const m = Math.floor(clamped / 60);
     const s = clamped % 60;
     return m + ":" + (s < 10 ? "0" + s : s);
+  }
+
+  function formatClockHHMMSS(ts) {
+    const d = new Date(ts);
+    return (
+      String(d.getHours()).padStart(2, "0") + ":" +
+      String(d.getMinutes()).padStart(2, "0") + ":" +
+      String(d.getSeconds()).padStart(2, "0")
+    );
+  }
+
+  function formatOverdueShort(secOver) {
+    if (secOver < 3) return "";
+    if (secOver < 60) return "+" + secOver + " sn";
+    const m = Math.floor(secOver / 60);
+    const s = secOver % 60;
+    return "+" + m + " dk" + (s ? " " + s + " sn" : "");
   }
 
   function acquireWakeLock() {
@@ -6198,81 +6255,96 @@ html, body {
     }
   }
 
+  function saveActiveTimerState() {
+    if (timerEndTime > 0) {
+      store.activeTimer = {
+        start: timerStartTime,
+        end: timerEndTime,
+        dur: timerDurationSec,
+        notified: timerNotified
+      };
+      store.activeTimerEnd = timerEndTime;
+    } else {
+      store.activeTimer = null;
+      store.activeTimerEnd = null;
+    }
+    persist();
+  }
+
   function syncRestTimer() {
     if (!timerEndTime) return;
-    const msLeft = timerEndTime - Date.now();
-    if (msLeft <= 0) {
-      timerEndTime = 0;
-      lastRenderedSec = -1;
-      store.activeTimerEnd = null;
-      persist();
-      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-      releaseWakeLock();
-      renderTimerBar(true, 0);
-      notifyRestFinished();
-      setTimeout(function () {
-        if (!timerEndTime) stopRestTimer(true);
-      }, 6000);
+    const now = worldNow();
+    const msLeft = timerEndTime - now;
+
+    // Auto-clear stale timer older than 2 hours
+    if (msLeft < -7200000) {
+      stopRestTimer(true);
       return;
     }
+
+    if (msLeft <= 0) {
+      const secOver = Math.max(0, Math.floor((now - timerEndTime) / 1000));
+      if (!timerNotified) {
+        timerNotified = true;
+        saveActiveTimerState();
+        releaseWakeLock();
+        notifyRestFinished();
+      }
+      const key = "done:" + secOver;
+      if (key !== lastRenderedKey) {
+        lastRenderedKey = key;
+        renderTimerBar(true, 0, secOver);
+      }
+      return;
+    }
+
     const secLeft = Math.ceil(msLeft / 1000);
-    if (secLeft !== lastRenderedSec) {
-      lastRenderedSec = secLeft;
-      renderTimerBar(false, secLeft);
+    const key = "run:" + secLeft;
+    if (key !== lastRenderedKey) {
+      lastRenderedKey = key;
+      renderTimerBar(false, secLeft, 0);
     }
   }
 
-  function formatClockHHMM(ts) {
-    const d = new Date(ts);
-    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
-  }
-
-  function isIosDevice() {
-    try {
-      return /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
-        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    } catch (e) { return false; }
-  }
-
-  function triggerIosShortcutTimer(seconds) {
-    const sec = Math.max(5, Math.round(Number(seconds) || store.restSeconds || 90));
-    const url = "shortcuts://run-shortcut?name=DefterSayac&input=text&text=" + encodeURIComponent(String(sec));
-    // Using a temporary anchor click works reliably inside iOS standalone PWA
-    const a = document.createElement("a");
-    a.href = url;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  }
-
-  function startRestTimer(seconds, existingEndTime) {
-    if (!store.restEnabled && !existingEndTime) return;
+  function startRestTimer(seconds, existingTimer) {
+    if (!store.restEnabled && !existingTimer) return;
     if (notifications) notifications.unlockAudio();
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
 
-    const durSec = seconds || store.restSeconds || 90;
-    timerEndTime = existingEndTime || (Date.now() + durSec * 1000);
-    lastRenderedSec = -1;
-    store.activeTimerEnd = timerEndTime;
-    persist();
+    const now = worldNow();
+    const durSec = Math.max(5, Math.round(Number(seconds || store.restSeconds || 90)));
+    if (existingTimer) {
+      timerStartTime = Number(existingTimer.start || (existingTimer.end - durSec * 1000));
+      timerEndTime = Number(existingTimer.end);
+      timerDurationSec = Number(existingTimer.dur || Math.max(5, Math.round((timerEndTime - timerStartTime) / 1000)));
+      timerNotified = Boolean(existingTimer.notified);
+    } else {
+      timerStartTime = now;
+      timerEndTime = now + durSec * 1000;
+      timerDurationSec = durSec;
+      timerNotified = false;
+    }
+
+    lastRenderedKey = "";
+    saveActiveTimerState();
 
     const p = getProfile();
-    if (notifications) notifications.scheduleBackgroundRest(timerEndTime, p ? p.name : "");
-    acquireWakeLock();
+    if (notifications && timerEndTime > now) {
+      notifications.scheduleBackgroundRest(timerEndTime - clockOffsetMs, p ? p.name : "");
+    }
+    if (timerEndTime > now) acquireWakeLock();
     syncRestTimer();
     timerInterval = setInterval(syncRestTimer, 250);
-
-    // Optional automatic iPhone native Clock Timer via Apple Shortcuts
-    if (!existingEndTime && store.iosShortcutAuto) {
-      setTimeout(function () { triggerIosShortcutTimer(durSec); }, 120);
-    }
   }
 
   function stopRestTimer(hide) {
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    timerStartTime = 0;
     timerEndTime = 0;
-    lastRenderedSec = -1;
-    if (store.activeTimerEnd) {
+    timerNotified = false;
+    lastRenderedKey = "";
+    if (store.activeTimer || store.activeTimerEnd) {
+      store.activeTimer = null;
       store.activeTimerEnd = null;
       persist();
     }
@@ -6285,51 +6357,54 @@ html, body {
   }
 
   function restoreActiveTimerIfAny() {
-    if (!store.activeTimerEnd) return;
-    const end = Number(store.activeTimerEnd);
-    const now = Date.now();
-    if (end > now) {
-      startRestTimer(null, end);
-    } else if (now - end < 600000) {
-      // Timer finished while phone was locked or app was closed!
-      timerEndTime = end;
-      syncRestTimer();
-    } else {
+    let saved = store.activeTimer;
+    if (!saved && store.activeTimerEnd) {
+      const endMs = Number(store.activeTimerEnd);
+      const dur = Number(store.restSeconds || 90);
+      saved = { start: endMs - dur * 1000, end: endMs, dur: dur, notified: false };
+    }
+    if (!saved || !saved.end) return;
+    const now = worldNow();
+    if (now - Number(saved.end) > 7200000) {
+      store.activeTimer = null;
       store.activeTimerEnd = null;
       persist();
+      return;
     }
+    startRestTimer(saved.dur, saved);
   }
 
-  function renderTimerBar(isDone, secLeft) {
+  function renderTimerBar(isDone, secLeft, secOver) {
     timerBarEl.classList.remove("hidden");
     timerBarEl.classList.toggle("done", Boolean(isDone));
-    const endLabel = !isDone && timerEndTime ? " · " + formatClockHHMM(timerEndTime) : "";
-    const showIosBtn = !isDone && (isIosDevice() || Boolean(store.iosShortcutAuto));
+    const startStr = timerStartTime ? formatClockHHMMSS(timerStartTime) : "";
+    const endStr = timerEndTime ? formatClockHHMMSS(timerEndTime) : "";
+    const rangeStr = startStr && endStr ? startStr + " → " + endStr : endStr;
+    const overStr = isDone ? formatOverdueShort(secOver || 0) : "";
+    const subText = isDone
+      ? (rangeStr + (overStr ? " · " + overStr : " · Süre doldu"))
+      : (rangeStr || "Dinlenme");
+
     timerBarEl.innerHTML = `
       <div class="timer-left">
-        <span class="timer-val">${isDone ? "Hazır" : formatTime(secLeft)}</span>
-        <span class="timer-lbl num">${isDone ? "Dinlenme bitti" : "Dinlenme" + endLabel}</span>
+        <span class="timer-val">${isDone ? "Doldu ✓" : formatTime(secLeft)}</span>
+        <span class="timer-lbl num">${esc(subText)}</span>
       </div>
       <div class="timer-actions">
-        ${showIosBtn ? `<button class="btn btn-xs btn-primary" id="t-ios" title="iPhone Kilit Ekranı sayacını başlat">iOS Sayaç</button>` : ""}
         ${isDone ? "" : `<button class="btn btn-xs" id="t-plus">+15</button>`}
         <button class="btn btn-xs" id="t-close">${isDone ? "Tamam" : "Atla"}</button>
       </div>
     `;
-    const iosBtn = document.getElementById("t-ios");
-    if (iosBtn) iosBtn.addEventListener("click", function () {
-      const rem = timerEndTime ? Math.max(5, Math.ceil((timerEndTime - Date.now()) / 1000)) : (store.restSeconds || 90);
-      triggerIosShortcutTimer(rem);
-    });
     const plus = document.getElementById("t-plus");
     if (plus) plus.addEventListener("click", function () {
       if (!timerEndTime) return;
       timerEndTime += 15000;
-      store.activeTimerEnd = timerEndTime;
-      lastRenderedSec = -1;
-      persist();
+      timerDurationSec += 15;
+      timerNotified = false;
+      lastRenderedKey = "";
+      saveActiveTimerState();
       const p = getProfile();
-      if (notifications) notifications.scheduleBackgroundRest(timerEndTime, p ? p.name : "");
+      if (notifications) notifications.scheduleBackgroundRest(timerEndTime - clockOffsetMs, p ? p.name : "");
       syncRestTimer();
     });
     const close = document.getElementById("t-close");
@@ -8251,25 +8326,16 @@ html, body {
         </div>
 
         <div style="padding:12px 0;border-bottom:1px solid var(--hairline);">
-          <div class="setting-row" style="padding:0 0 10px;border:none;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
             <div>
-              <div style="font-weight:700;">iPhone Kilit Ekranı Sayacı (Kestirme)</div>
-              <div class="small muted">Ekran kilitliyken bile kesin alarm + titreşim</div>
+              <div style="font-weight:700;">Dünya Saati Dinlenme Sayacı</div>
+              <div class="small muted">Ekranı kapatsan bile gerçek saate göre hesaplar</div>
             </div>
-            <div class="feel-group">
-              <button class="feel-btn ${store.iosShortcutAuto ? "active" : ""}" data-ios-auto="1">Otomatik</button>
-              <button class="feel-btn ${!store.iosShortcutAuto ? "active" : ""}" data-ios-auto="0">Manuel</button>
-            </div>
+            <span class="pill ${worldClockSynced ? "pill-up" : "pill-accent"} num" id="world-clock-pill">${formatClockHHMMSS(worldNow())}</span>
           </div>
-          <div style="background:var(--surface-elev);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--ink-muted);line-height:1.5;margin-bottom:8px;">
-            <strong style="color:var(--ink);">1 kerelik kurulum (20 sn):</strong><br/>
-            1. iPhone'da <strong>Kestirmeler</strong> uygulamasını aç → <strong>+</strong> bas.<br/>
-            2. Adını tam olarak <strong>DefterSayac</strong> yap.<br/>
-            3. <strong>Girişten Sayı Al</strong> (<em>Get Numbers from Input</em>) ekle.<br/>
-            4. <strong>Sayaç Başlat</strong> (<em>Start Timer</em>) ekle → süreye <strong>Sayılar</strong>, birime <strong>Saniye</strong> seç → Bitti.<br/>
-            <span style="opacity:0.8;">(İstersen en alta <strong>Uygulamayı Aç</strong> ekleyip Defter'e otomatik dönebilirsin.)</span>
-          </div>
-          <button class="btn btn-sm" id="btn-test-ios-shortcut" style="width:100%;">DefterSayac Kestirmesini Dene (10 sn)</button>
+          <p class="small muted" style="margin:0;line-height:1.45;">
+            Başlangıç ve bitiş saati kaydedilir. Uygulamayı kapatıp geri açtığında süre dolmuşsa doğrudan <strong>Doldu ✓</strong> ve geçen fazladan süre görünür.
+          </p>
         </div>
 
         <div style="padding-top:12px;display:flex;flex-direction:column;gap:8px;">
@@ -8362,21 +8428,13 @@ html, body {
       openRemindersModal();
     });
 
-    modalRoot.querySelectorAll("[data-ios-auto]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        store.iosShortcutAuto = btn.dataset.iosAuto === "1";
-        persist();
-        toast(store.iosShortcutAuto ? "Set kaydedince iPhone sayacı otomatik açılacak" : "iPhone sayacı manuel (butonla) açılacak");
-        openRemindersModal();
-      });
+    syncWorldClock(function () {
+      const pill = document.getElementById("world-clock-pill");
+      if (pill) {
+        pill.textContent = formatClockHHMMSS(worldNow());
+        pill.className = "pill " + (worldClockSynced ? "pill-up" : "pill-accent") + " num";
+      }
     });
-
-    const testIosBtn = document.getElementById("btn-test-ios-shortcut");
-    if (testIosBtn) {
-      testIosBtn.addEventListener("click", function () {
-        triggerIosShortcutTimer(10);
-      });
-    }
 
     document.getElementById("btn-export-ics").addEventListener("click", function () {
       if (!r.days || !r.days.length) { toast("En az 1 gün seç"); return; }
@@ -9037,23 +9095,28 @@ html, body {
   document.getElementById("btn-reminders").addEventListener("click", openRemindersModal);
   document.getElementById("btn-export-quick").addEventListener("click", openSettingsModal);
 
-  // Instant timer & reminder resync whenever phone wakes up or app returns from background
+  // Instant world-clock timer & reminder resync whenever phone wakes up or app returns from background
   function handleAppResume() {
     if (document.visibilityState === "visible") {
-      const savedEnd = Number(store.activeTimerEnd || timerEndTime || 0);
-      if (savedEnd > 0) {
-        timerEndTime = savedEnd;
-        lastRenderedSec = -1;
+      let saved = store.activeTimer;
+      if (!saved && (store.activeTimerEnd || timerEndTime)) {
+        const endMs = Number(store.activeTimerEnd || timerEndTime);
+        const dur = Number(timerDurationSec || store.restSeconds || 90);
+        saved = { start: timerStartTime || (endMs - dur * 1000), end: endMs, dur: dur, notified: timerNotified };
+      }
+      if (saved && saved.end) {
+        timerStartTime = Number(saved.start || (saved.end - (saved.dur || 90) * 1000));
+        timerEndTime = Number(saved.end);
+        timerDurationSec = Number(saved.dur || 90);
+        timerNotified = Boolean(saved.notified);
+        lastRenderedKey = "";
         // Always restart setInterval on iOS resume so WebKit never leaves a stalled timer!
         if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-        if (savedEnd > Date.now()) {
-          acquireWakeLock();
-          syncRestTimer();
-          timerInterval = setInterval(syncRestTimer, 250);
-        } else {
-          syncRestTimer();
-        }
+        if (timerEndTime > worldNow()) acquireWakeLock();
+        syncRestTimer();
+        if (timerEndTime) timerInterval = setInterval(syncRestTimer, 250);
       }
+      syncWorldClock();
       const p = getProfile();
       if (p && notifications) notifications.checkScheduledReminder(p, persist);
     }
@@ -9080,6 +9143,7 @@ html, body {
 
   render();
   restoreActiveTimerIfAny();
+  syncWorldClock();
 })();
 
   </script>
