@@ -1802,19 +1802,9 @@ html, body {
 
 /* Prevent iOS Safari auto-zoom on input focus */
 @media (max-width: 600px) {
-  .set-input, .search-input, .survey-input, .survey-select, .inline-input, .inline-select, .coach-composer textarea, .week-note-input {
+  .big-stepper input, .set-input, .search-input, .survey-input, .survey-select, .inline-input, .inline-select, .coach-composer textarea, .week-note-input {
     font-size: 16px;
   }
-}
-
-.day-pill .dp-full {
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 190px;
 }
 
   </style>
@@ -1895,54 +1885,26 @@ html, body {
 (function () {
   window.Idman = window.Idman || {};
   const TR_WORDS = {
-    "gogus": "Göğüs",
-    "gögüs": "Göğüs",
-    "göğüs": "Göğüs",
-    "sirt": "Sırt",
-    "sırt": "Sırt",
-    "omuz": "Omuz",
-    "bacak": "Bacak",
-    "kalf": "Kalf",
-    "baldir": "Baldır",
-    "baldır": "Baldır",
-    "kalca": "Kalça",
-    "kalça": "Kalça",
-    "karin": "Karın",
-    "karın": "Karın",
-    "itis": "İtiş",
-    "itiş": "İtiş",
-    "cekis": "Çekiş",
-    "çekiş": "Çekiş",
-    "ust": "Üst",
-    "üst": "Üst",
-    "alt": "Alt",
-    "vucut": "Vücut",
-    "vücut": "Vücut",
-    "tum": "Tüm",
-    "tüm": "Tüm",
-    "on": "Ön",
-    "ön": "Ön",
-    "arka": "Arka",
-    "kol": "Kol",
-    "biceps": "Biceps",
-    "triceps": "Triceps",
-    "kardiyo": "Kardiyo",
-    "cardio": "Kardiyo",
-    "guc": "Güç",
-    "güç": "Güç",
-    "hacim": "Hacim",
-    "gun": "Gün",
-    "gün": "Gün",
-    "pazartesi": "Pazartesi",
-    "sali": "Salı",
-    "salı": "Salı",
-    "carsamba": "Çarşamba",
-    "çarşamba": "Çarşamba",
-    "persembe": "Perşembe",
-    "perşembe": "Perşembe",
-    "cuma": "Cuma",
-    "cumartesi": "Cumartesi",
-    "pazar": "Pazar"
+    "gogus": "Göğüs", "gögüs": "Göğüs", "göğüs": "Göğüs",
+    "sirt": "Sırt", "sırt": "Sırt",
+    "omuz": "Omuz", "bacak": "Bacak", "kalf": "Kalf",
+    "baldir": "Baldır", "baldır": "Baldır",
+    "kalca": "Kalça", "kalça": "Kalça",
+    "karin": "Karın", "karın": "Karın",
+    "itis": "İtiş", "itiş": "İtiş",
+    "cekis": "Çekiş", "çekiş": "Çekiş",
+    "ust": "Üst", "üst": "Üst", "alt": "Alt",
+    "vucut": "Vücut", "vücut": "Vücut",
+    "tum": "Tüm", "tüm": "Tüm",
+    "on": "Ön", "ön": "Ön", "arka": "Arka", "kol": "Kol",
+    "biceps": "Biceps", "triceps": "Triceps",
+    "kardiyo": "Kardiyo", "cardio": "Kardiyo",
+    "guc": "Güç", "güç": "Güç", "hacim": "Hacim",
+    "gun": "Gün", "gün": "Gün",
+    "pazartesi": "Pazartesi", "sali": "Salı", "salı": "Salı",
+    "carsamba": "Çarşamba", "çarşamba": "Çarşamba",
+    "persembe": "Perşembe", "perşembe": "Perşembe",
+    "cuma": "Cuma", "cumartesi": "Cumartesi", "pazar": "Pazar"
   };
 
   function capTr(word) {
@@ -1958,9 +1920,7 @@ html, body {
     return clean
       .split(/\s*[,&·]+\s*/)
       .filter(Boolean)
-      .map(function (part) {
-        return part.split(/\s+/).map(capTr).join(" ");
-      })
+      .map(function (part) { return part.split(/\s+/).map(capTr).join(" "); })
       .join(" · ");
   }
 
@@ -1974,7 +1934,7 @@ html, body {
   // [id, name, muscle, secondary, equipment, type, stepKg, defaultSets, minRep, maxRep, alias]
   const RAW = [
     // ==================== GÖĞÜS (CHEST) ====================
-    ["barbell-bench-press", "Barbell Bench Press", "Göğüs", "Ön Omuz, Triceps", "Barbell", "compound", 2.5, 4, 6, 10, "düz göğüs pres flat bench press"],
+    ["barbell-bench-press", "Bench Press", "Göğüs", "Ön Omuz, Triceps", "Barbell", "compound", 2.5, 4, 6, 10, "barbell bench press düz göğüs pres flat bench press"],
     ["incline-barbell-bench-press", "Incline Barbell Bench Press", "Göğüs", "Üst Göğüs, Ön Omuz, Triceps", "Barbell", "compound", 2.5, 3, 6, 10, "eğimli üst göğüs pres incline bench"],
     ["decline-barbell-bench-press", "Decline Barbell Bench Press", "Göğüs", "Alt Göğüs, Triceps", "Barbell", "compound", 2.5, 3, 8, 12, "ters eğimli alt göğüs decline bench"],
     ["dumbbell-bench-press", "Dumbbell Bench Press", "Göğüs", "Ön Omuz, Triceps", "Dumbbell", "compound", 2, 3, 8, 12, "dambıl göğüs pres flat dumbbell press"],
@@ -6610,69 +6570,82 @@ html, body {
         `;
 
         if (!isCollapsed) {
-          const phWeight = recStart && recStart.targetWeight !== null && recStart.targetWeight !== undefined
-            ? recStart.targetWeight
-            : (prev && prev.entry.sets[0] ? prev.entry.sets[0].weight : "");
-          const phReps = recStart && recStart.targetReps
-            ? recStart.targetReps
-            : planItem.minRep;
+          const activeIdx = findActiveSetIndex(key, rowCount, entry);
+          const activeSaved = sets[activeIdx];
+          const activeIsDone = Boolean(activeSaved && activeSaved.done && activeSaved.reps !== "");
+          const draft = getSmartSetDraft(state.currentWeek, day, planItem, ex, activeIdx, entry, prev, recStart);
+          const step = progression.smartStepKg(ex, draft.weight) || 2.5;
 
+          // Single compact 1-line ribbon (Geçen · Haftaya)
           html += `
             <div class="ex-info-ribbon" data-rec-box="${esc(ex.id)}">
               <div class="ex-info-left num">
-                <span class="ex-prev-inline">${prev ? "Geçen (H" + prev.week + "): " + esc(prevSummary) : "İlk hafta"}</span>
+                <span class="ex-prev-inline">${prev ? "H" + prev.week + ": " + esc(prevSummary) : "İlk hafta"}</span>
                 <span style="opacity:0.35;">·</span>
                 <span class="ex-next-inline status-${esc(rec.status)}">
                   <span class="${pillClass(rec.status)}">${esc(rec.badge)}</span>
                   <span>Haftaya: ${esc(rec.targetText)}</span>
                 </span>
               </div>
-              ${canApply ? `<button class="ribbon-apply" data-apply-rec="${esc(ex.id)}" data-rec-w="${esc(rec.targetWeight)}" data-rec-r="${esc(rec.targetReps || planItem.minRep)}" title="Önerilen kiloyu tüm setlere doldur">Al</button>` : ""}
+              ${canApply ? `<button class="ribbon-apply" data-apply-rec="${esc(ex.id)}" data-rec-w="${esc(rec.targetWeight)}" data-rec-r="${esc(rec.targetReps || planItem.minRep)}" title="Önerilen kiloyu al">Al</button>` : ""}
             </div>
 
-            <div class="set-table-wrap">
-              <div class="set-grid set-head">
-                <span style="text-align:center;">Set</span>
-                <span>Önceki</span>
-                <span style="text-align:center;">${isCardio ? "Sev" : "Kg"}</span>
-                <span style="text-align:center;">${isCardio ? "Dk" : "Tekrar"}</span>
-                <span style="text-align:right;padding-right:12px;">✓</span>
-              </div>
+            <div class="set-chips">
           `;
 
           for (let i = 0; i < rowCount; i++) {
             const s = sets[i] || { weight: "", reps: "", done: false };
-            const prevSet = prev && prev.entry.sets[i] ? prev.entry.sets[i] : null;
-            const ps = prevSet ? formatCompactSet(prevSet, isCardio) : "—";
             const isDone = Boolean(s.done) && s.reps !== "";
+            const isSel = i === activeIdx;
+            const chipVal = isDone || (s.reps !== "" && s.reps !== undefined)
+              ? formatCompactSet(s, isCardio)
+              : "—";
             html += `
-              <div class="set-grid set-row ${isDone ? "done" : ""}">
-                <span class="set-num num">${i + 1}</span>
-                <button class="prev-cell num" data-copy-prev-set data-ex="${esc(ex.id)}" data-idx="${i}"
-                  data-pw="${prevSet && prevSet.weight !== undefined ? esc(prevSet.weight) : ""}"
-                  data-pr="${prevSet && prevSet.reps !== undefined ? esc(prevSet.reps) : ""}"
-                  ${prevSet ? 'title="Bu sete kopyalamak için dokun"' : "disabled"}>${esc(ps)}</button>
-                <input class="set-input" type="number" inputmode="decimal" step="0.5" min="0"
-                  placeholder="${isCardio ? "-" : (phWeight !== "" ? esc(phWeight) : "0")}"
-                  value="${s.weight !== "" && s.weight !== undefined ? esc(s.weight) : ""}"
-                  data-set-input data-ex="${esc(ex.id)}" data-idx="${i}" data-field="weight" />
-                <input class="set-input" type="number" inputmode="numeric" step="1" min="0"
-                  placeholder="${esc(phReps)}"
-                  value="${s.reps !== "" && s.reps !== undefined ? esc(s.reps) : ""}"
-                  data-set-input data-ex="${esc(ex.id)}" data-idx="${i}" data-field="reps" />
-                <button class="set-check ${isDone ? "done" : ""}" aria-label="Set tamamlandı"
-                  data-set-toggle data-ex="${esc(ex.id)}" data-idx="${i}"
-                  data-phw="${esc(phWeight)}" data-phr="${esc(phReps)}">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                </button>
-              </div>
+              <button class="set-chip ${isDone ? "done" : ""} ${isSel ? "selected" : ""}" data-pick-set="${i}" data-ex="${esc(ex.id)}">
+                <span class="sc-n">S${i + 1}${isDone ? " ✓" : ""}</span>
+                <span class="sc-v">${esc(chipVal)}</span>
+              </button>
             `;
           }
 
           html += `
             </div>
+            <div class="active-set-panel" data-asp-ex="${esc(ex.id)}">
+              <div class="asp-head">
+                <strong>Set ${activeIdx + 1} / ${rowCount}${activeIsDone ? " · Kayıtlı" : ""}</strong>
+                <div class="set-actions">
+                  <button class="btn btn-xs btn-ghost" data-remove-set="${esc(ex.id)}" ${rowCount <= 1 ? "disabled" : ""}>− Set</button>
+                  <button class="btn btn-xs btn-ghost" data-add-set="${esc(ex.id)}">+ Set</button>
+                </div>
+              </div>
+              <div class="asp-controls">
+                <div class="big-stepper-wrap">
+                  <div class="big-stepper-lbl"><span>${isCardio ? "Seviye" : "Kilo (kg)"}</span><span class="num">${isCardio ? "" : "±" + step}</span></div>
+                  <div class="big-stepper">
+                    <button type="button" data-asp-step="weight" data-delta="-${step}" data-ex="${esc(ex.id)}" data-idx="${activeIdx}" aria-label="Kilo azalt">−</button>
+                    <input type="number" inputmode="decimal" step="0.5" min="0"
+                      value="${esc(draft.weight)}" data-asp-input="weight" data-ex="${esc(ex.id)}" data-idx="${activeIdx}" />
+                    <button type="button" data-asp-step="weight" data-delta="${step}" data-ex="${esc(ex.id)}" data-idx="${activeIdx}" aria-label="Kilo arttır">+</button>
+                  </div>
+                </div>
+                <div class="big-stepper-wrap">
+                  <div class="big-stepper-lbl"><span>${isCardio ? "Süre (dk)" : "Tekrar"}</span><span class="num">${planItem.minRep}-${planItem.maxRep}</span></div>
+                  <div class="big-stepper">
+                    <button type="button" data-asp-step="reps" data-delta="-1" data-ex="${esc(ex.id)}" data-idx="${activeIdx}" aria-label="Tekrar azalt">−</button>
+                    <input type="number" inputmode="numeric" step="1" min="0"
+                      value="${esc(draft.reps)}" data-asp-input="reps" data-ex="${esc(ex.id)}" data-idx="${activeIdx}" />
+                    <button type="button" data-asp-step="reps" data-delta="1" data-ex="${esc(ex.id)}" data-idx="${activeIdx}" aria-label="Tekrar arttır">+</button>
+                  </div>
+                </div>
+              </div>
+              <button class="asp-save-btn ${activeIsDone ? "is-done" : ""}" data-asp-save="${esc(ex.id)}" data-idx="${activeIdx}">
+                ${activeIsDone
+                  ? `Güncelle · ${isCardio ? draft.reps + " dk" : draft.weight + " kg × " + draft.reps}`
+                  : `Set ${activeIdx + 1} Kaydet · ${isCardio ? draft.reps + " dk" : draft.weight + " kg × " + draft.reps}`}
+              </button>
+              ${isComplete ? `<button class="asp-next-ex" data-next-ex="${esc(ex.id)}">Sonraki harekete geç →</button>` : ""}
+            </div>
+
             <div class="ex-foot">
               <div class="feel-group" role="group" aria-label="Zorluk">
                 ${[
@@ -6684,10 +6657,7 @@ html, body {
                   return `<button class="feel-btn ${feel === f[0] ? "active" : ""}" data-set-feel="${f[0]}" data-ex="${esc(ex.id)}">${f[1]}</button>`;
                 }).join("")}
               </div>
-              <div class="set-actions">
-                <button class="btn btn-xs btn-ghost" data-remove-set="${esc(ex.id)}" ${rowCount <= 1 ? "disabled" : ""}>− Set</button>
-                <button class="btn btn-xs" data-add-set="${esc(ex.id)}">+ Set</button>
-              </div>
+              ${activeIsDone ? `<button class="btn btn-xs btn-ghost" style="color:var(--down);" data-asp-undo="${esc(ex.id)}" data-idx="${activeIdx}">Seti sil</button>` : `<span class="small muted num">${doneCount}/${rowCount}</span>`}
             </div>
           `;
         }
@@ -6794,8 +6764,8 @@ html, body {
       const count = (planItem && planItem.sets) || 3;
       const entry = ensureEntry(state.currentWeek, day.id, exId, count);
       for (let i = 0; i < Math.max(count, entry.sets.length); i++) {
-        if (!entry.sets[i]) entry.sets[i] = { weight: w, reps: r, done: false };
-        else { entry.sets[i].weight = w; if (!entry.sets[i].reps) entry.sets[i].reps = r; }
+        if (!entry.sets[i]) entry.sets[i] = { weight: w, reps: "", done: false };
+        else entry.sets[i].weight = w;
         draftSets[pId + ":" + state.currentWeek + ":" + day.id + ":" + exId + ":" + i] = {
           weight: w,
           reps: entry.sets[i].reps !== "" ? Number(entry.sets[i].reps) : r
@@ -6876,87 +6846,158 @@ html, body {
 
     mainEl.querySelectorAll("[data-apply-rec]").forEach(function (btn) { bindApplyRecBtn(btn, day); });
 
-    mainEl.querySelectorAll("[data-copy-prev-set]").forEach(function (btn) {
+    mainEl.querySelectorAll("[data-pick-set]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         const exId = btn.dataset.ex;
-        const idx = Number(btn.dataset.idx);
-        const planItem = day.exercises.find(function (x) { return x.exerciseId === exId; });
-        const entry = ensureEntry(state.currentWeek, day.id, exId, planItem ? planItem.sets : 3);
-        while (entry.sets.length <= idx) entry.sets.push({ weight: "", reps: "", done: false });
-        if (btn.dataset.pw !== "") entry.sets[idx].weight = Number(btn.dataset.pw);
-        if (btn.dataset.pr !== "") entry.sets[idx].reps = Number(btn.dataset.pr);
-        persist();
+        const idx = Number(btn.dataset.pickSet);
+        selectedSetIdx[pId + ":" + state.currentWeek + ":" + day.id + ":" + exId] = idx;
         render();
-        toast("Set " + (idx + 1) + " kopyalandı");
       });
     });
 
-    mainEl.querySelectorAll("[data-set-input]").forEach(function (inp) {
+    mainEl.querySelectorAll("[data-asp-step]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const exId = btn.dataset.ex;
+        const idx = Number(btn.dataset.idx);
+        const field = btn.dataset.aspStep;
+        const delta = Number(btn.dataset.delta);
+        const ex = getExercise(exId);
+        const planItem = day.exercises.find(function (x) { return x.exerciseId === exId; });
+        const entry = getEntry(state.currentWeek, day.id, exId);
+        const prev = getPreviousEntry(state.currentWeek, day.id, exId);
+        const recStart = progression.recommendNextWeek(ex, planItem, progression.collectExerciseHistory(state, exId, state.currentWeek - 1));
+        const dKey = pId + ":" + state.currentWeek + ":" + day.id + ":" + exId + ":" + idx;
+        const draft = Object.assign({}, getSmartSetDraft(state.currentWeek, day, planItem, ex, idx, entry, prev, recStart));
+        const cur = Number(draft[field]) || 0;
+        draft[field] = Math.max(0, Math.round((cur + delta) * 100) / 100);
+        draftSets[dKey] = draft;
+
+        const panel = btn.closest(".active-set-panel");
+        if (panel) {
+          const inp = panel.querySelector('input[data-asp-input="' + field + '"]');
+          if (inp) inp.value = draft[field];
+          const saveBtn = panel.querySelector("[data-asp-save]");
+          if (saveBtn) {
+            const isCardio = ex && ex.type === "cardio";
+            const isDone = saveBtn.classList.contains("is-done");
+            const txt = isCardio ? draft.reps + " dk" : draft.weight + " kg × " + draft.reps;
+            saveBtn.textContent = (isDone ? "Güncelle · " : "Set " + (idx + 1) + " Kaydet · ") + txt;
+          }
+        }
+      });
+    });
+
+    mainEl.querySelectorAll("[data-asp-input]").forEach(function (inp) {
       inp.addEventListener("input", function () {
         const exId = inp.dataset.ex;
         const idx = Number(inp.dataset.idx);
-        const field = inp.dataset.field;
+        const field = inp.dataset.aspInput;
+        const ex = getExercise(exId);
         const planItem = day.exercises.find(function (x) { return x.exerciseId === exId; });
-        const entry = ensureEntry(state.currentWeek, day.id, exId, planItem ? planItem.sets : 3);
-        while (entry.sets.length <= idx) entry.sets.push({ weight: "", reps: "", done: false });
-        const val = inp.value === "" ? "" : Number(inp.value);
-        entry.sets[idx][field] = val;
+        const entry = getEntry(state.currentWeek, day.id, exId);
+        const prev = getPreviousEntry(state.currentWeek, day.id, exId);
+        const recStart = progression.recommendNextWeek(ex, planItem, progression.collectExerciseHistory(state, exId, state.currentWeek - 1));
+        const dKey = pId + ":" + state.currentWeek + ":" + day.id + ":" + exId + ":" + idx;
+        const draft = Object.assign({}, getSmartSetDraft(state.currentWeek, day, planItem, ex, idx, entry, prev, recStart));
+        draft[field] = inp.value === "" ? 0 : Number(inp.value);
+        draftSets[dKey] = draft;
 
-        if (field === "weight" && idx === 0 && val !== "") {
-          const card = inp.closest("[data-ex-card]");
-          for (let j = 1; j < entry.sets.length; j++) {
-            if (entry.sets[j].weight === "" || entry.sets[j].weight === undefined) {
-              entry.sets[j].weight = val;
-              if (card) {
-                const other = card.querySelector('input[data-idx="' + j + '"][data-field="weight"]');
-                if (other && other.value === "") other.value = val;
-              }
-            }
+        const panel = inp.closest(".active-set-panel");
+        if (panel) {
+          const saveBtn = panel.querySelector("[data-asp-save]");
+          if (saveBtn) {
+            const isCardio = ex && ex.type === "cardio";
+            const isDone = saveBtn.classList.contains("is-done");
+            const txt = isCardio ? draft.reps + " dk" : draft.weight + " kg × " + draft.reps;
+            saveBtn.textContent = (isDone ? "Güncelle · " : "Set " + (idx + 1) + " Kaydet · ") + txt;
           }
         }
-        persist();
-        updateCardRecLive(day, exId);
       });
     });
 
-    mainEl.querySelectorAll("[data-set-toggle]").forEach(function (btn) {
+    mainEl.querySelectorAll("[data-asp-save]").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        const exId = btn.dataset.ex;
+        const exId = btn.dataset.aspSave;
         const idx = Number(btn.dataset.idx);
         const ex = getExercise(exId);
         const planItem = day.exercises.find(function (x) { return x.exerciseId === exId; });
-        const entry = ensureEntry(state.currentWeek, day.id, exId, planItem ? planItem.sets : 3);
+        const count = (planItem && planItem.sets) || 3;
+        const entry = ensureEntry(state.currentWeek, day.id, exId, count);
+        const prev = getPreviousEntry(state.currentWeek, day.id, exId);
+        const recStart = progression.recommendNextWeek(ex, planItem, progression.collectExerciseHistory(state, exId, state.currentWeek - 1));
+        const draft = getSmartSetDraft(state.currentWeek, day, planItem, ex, idx, entry, prev, recStart);
         while (entry.sets.length <= idx) entry.sets.push({ weight: "", reps: "", done: false });
-        const s = entry.sets[idx];
-        const wasDone = Boolean(s.done);
 
-        if (!wasDone) {
-          if (s.weight === "" || s.weight === undefined) {
-            if (idx > 0 && entry.sets[idx - 1] && entry.sets[idx - 1].weight !== "") {
-              s.weight = entry.sets[idx - 1].weight;
-            } else if (btn.dataset.phw !== "") {
-              s.weight = Number(btn.dataset.phw);
-            } else {
-              s.weight = 0;
-            }
-          }
-          if (s.reps === "" || s.reps === undefined) {
-            if (idx > 0 && entry.sets[idx - 1] && entry.sets[idx - 1].reps !== "") {
-              s.reps = entry.sets[idx - 1].reps;
-            } else if (btn.dataset.phr !== "") {
-              s.reps = Number(btn.dataset.phr);
-            } else {
-              s.reps = (planItem && planItem.minRep) || 8;
-            }
+        const wasDone = Boolean(entry.sets[idx].done);
+        const savedW = Number(draft.weight) || 0;
+        const savedR = Math.max(1, Number(draft.reps) || 1);
+        const highlight = !wasDone ? badges.evaluateSetHighlight(state, ex, state.currentWeek, savedW, savedR) : null;
+
+        entry.sets[idx] = { weight: savedW, reps: savedR, done: true };
+        delete draftSets[pId + ":" + state.currentWeek + ":" + day.id + ":" + exId + ":" + idx];
+
+        const key = pId + ":" + state.currentWeek + ":" + day.id + ":" + exId;
+        const rowCount = Math.max(count, entry.sets.length);
+        let nextIdx = -1;
+        for (let i = idx + 1; i < rowCount; i++) {
+          if (!entry.sets[i] || !entry.sets[i].done) { nextIdx = i; break; }
+        }
+        if (nextIdx === -1) {
+          for (let i = 0; i < rowCount; i++) {
+            if (!entry.sets[i] || !entry.sets[i].done) { nextIdx = i; break; }
           }
         }
+        if (nextIdx !== -1) {
+          selectedSetIdx[key] = nextIdx;
+          const nextDKey = pId + ":" + state.currentWeek + ":" + day.id + ":" + exId + ":" + nextIdx;
+          if (!draftSets[nextDKey]) draftSets[nextDKey] = { weight: savedW, reps: savedR };
+        } else {
+          selectedSetIdx[key] = idx;
+        }
 
-        const highlight = !wasDone ? badges.evaluateSetHighlight(state, ex, state.currentWeek, s.weight, s.reps) : null;
-        s.done = !wasDone;
         persist();
-        if (s.done) startRestTimer(store.restSeconds);
+        if (!wasDone) startRestTimer(store.restSeconds);
         if (highlight) showBadgeBanner(highlight);
+        else toast(wasDone ? "Set " + (idx + 1) + " güncellendi" : "Set " + (idx + 1) + " kaydedildi");
         render();
+      });
+    });
+
+    mainEl.querySelectorAll("[data-asp-undo]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const exId = btn.dataset.aspUndo;
+        const idx = Number(btn.dataset.idx);
+        const entry = getEntry(state.currentWeek, day.id, exId);
+        if (entry && entry.sets[idx]) {
+          entry.sets[idx].done = false;
+          entry.sets[idx].reps = "";
+          selectedSetIdx[pId + ":" + state.currentWeek + ":" + day.id + ":" + exId] = idx;
+          persist();
+          toast("Set " + (idx + 1) + " temizlendi");
+          render();
+        }
+      });
+    });
+
+    mainEl.querySelectorAll("[data-next-ex]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const curExId = btn.dataset.nextEx;
+        collapsedEx[pId + ":" + state.currentWeek + ":" + day.id + ":" + curExId] = true;
+        const curIdx = day.exercises.findIndex(function (x) { return x.exerciseId === curExId; });
+        let targetExId = null;
+        for (let i = curIdx + 1; i < day.exercises.length; i++) {
+          const it = day.exercises[i];
+          const e = getEntry(state.currentWeek, day.id, it.exerciseId);
+          if (exerciseDoneCount(e) < Number(it.sets || 3)) { targetExId = it.exerciseId; break; }
+        }
+        if (targetExId) collapsedEx[pId + ":" + state.currentWeek + ":" + day.id + ":" + targetExId] = false;
+        render();
+        if (targetExId) {
+          const el = mainEl.querySelector('[data-ex-card="' + CSS.escape(targetExId) + '"]');
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        } else {
+          toast("Günün tüm hareketleri tamamlandı");
+        }
       });
     });
 
