@@ -5285,70 +5285,174 @@ html, body {
 
   const JS_DAY_TO_TR = ["Pazar", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi"];
   const TR_TO_ICS = {
-    "Pazartesi": "MO",
-    "Salı": "TU",
-    "Çarşamba": "WE",
-    "Perşembe": "TH",
-    "Cuma": "FR",
-    "Cumartesi": "SA",
-    "Pazar": "SU"
+    "Pazartesi": "MO", "Salı": "TU", "Çarşamba": "WE",
+    "Perşembe": "TH", "Cuma": "FR", "Cumartesi": "SA", "Pazar": "SU"
   };
   const TR_TO_JSDAY = {
     "Pazar": 0, "Pazartesi": 1, "Salı": 2, "Çarşamba": 3, "Perşembe": 4, "Cuma": 5, "Cumartesi": 6
   };
 
+  // Strong, noticeable gym vibration pattern (ms: buzz, pause, buzz, pause, long buzz)
+  const STRONG_VIBRATE = [300, 120, 300, 120, 450];
+
+  let sharedAudioCtx = null;
+
+  function isSecure() {
+    return typeof window !== "undefined" && Boolean(window.isSecureContext);
+  }
+
   function isSupported() {
-    return typeof window !== "undefined" && "Notification" in window;
+    return typeof window !== "undefined" && "Notification" in window && isSecure();
   }
 
   function getPermission() {
-    if (!isSupported()) return "unsupported";
+    if (!isSecure()) return "insecure";
+    if (typeof window === "undefined" || !("Notification" in window)) return "unsupported";
     return Notification.permission; // granted | denied | default
   }
 
+  function unlockAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!sharedAudioCtx) sharedAudioCtx = new AC();
+      if (sharedAudioCtx.state === "suspended") {
+        sharedAudioCtx.resume().catch(function () {});
+      }
+      // Play silent 1-sample buffer to unlock iOS Safari audio permanently for this session
+      const buf = sharedAudioCtx.createBuffer(1, 1, 22050);
+      const src = sharedAudioCtx.createBufferSource();
+      src.buffer = buf;
+      src.connect(sharedAudioCtx.destination);
+      src.start(0);
+    } catch (e) {}
+  }
+
+  function triggerVibration() {
+    try {
+      if (navigator && typeof navigator.vibrate === "function") {
+        navigator.vibrate(STRONG_VIBRATE);
+      }
+    } catch (e) {}
+  }
+
+  function playAlertSound() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!sharedAudioCtx) sharedAudioCtx = new AC();
+      if (sharedAudioCtx.state === "suspended") {
+        sharedAudioCtx.resume().catch(function () {});
+      }
+      const ctx = sharedAudioCtx;
+      const now = ctx.currentTime;
+      // Clear 3-tone gym timer alert
+      const notes = [
+        { f: 784, t: 0.0, d: 0.16 },
+        { f: 988, t: 0.19, d: 0.16 },
+        { f: 1175, t: 0.38, d: 0.30 }
+      ];
+      notes.forEach(function (n) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(n.f, now + n.t);
+        gain.gain.setValueAtTime(0.001, now + n.t);
+        gain.gain.linearRampToValueAtTime(0.22, now + n.t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + n.t + n.d);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + n.t);
+        osc.stop(now + n.t + n.d + 0.02);
+      });
+    } catch (e) {}
+  }
+
   function requestPermission() {
-    if (!isSupported()) return Promise.resolve("unsupported");
+    unlockAudio();
+    if (!isSecure()) return Promise.resolve("insecure");
+    if (typeof window === "undefined" || !("Notification" in window)) return Promise.resolve("unsupported");
     if (Notification.permission === "granted") return Promise.resolve("granted");
     return Notification.requestPermission();
   }
 
-  function sendNotification(title, body, tag) {
-    if (!isSupported() || Notification.permission !== "granted") return Promise.resolve(false);
+  function getActiveSwRegistration() {
+    if (!("serviceWorker" in navigator) || !isSecure()) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (reg) return reg;
+      return navigator.serviceWorker.register("./sw.js").catch(function () { return null; });
+    }).catch(function () { return null; });
+  }
+
+  function sendNotification(title, body, tag, silentLocal) {
+    if (!silentLocal) {
+      triggerVibration();
+      playAlertSound();
+    }
+    if (!isSupported() || Notification.permission !== "granted") {
+      return Promise.resolve(false);
+    }
+
     const opts = {
       body: body || "",
       icon: "./icon-192.png",
       badge: "./icon-192.png",
       tag: tag || "defter-notif",
       renotify: true,
-      vibrate: [140, 70, 140]
+      requireInteraction: true,
+      silent: false,
+      vibrate: STRONG_VIBRATE
     };
 
-    if ("serviceWorker" in navigator) {
-      return navigator.serviceWorker.getRegistration().then(function (reg) {
-        if (reg && typeof reg.showNotification === "function") {
-          return reg.showNotification(title, opts).then(function () { return true; });
-        }
+    return getActiveSwRegistration().then(function (reg) {
+      if (reg && typeof reg.showNotification === "function") {
+        return reg.showNotification(title, opts).then(function () { return true; });
+      }
+      try {
         new Notification(title, opts);
         return true;
-      }).catch(function () {
-        try { new Notification(title, opts); return true; } catch (e) { return false; }
-      });
-    }
+      } catch (e) {
+        return false;
+      }
+    }).catch(function () {
+      try { new Notification(title, opts); return true; } catch (e) { return false; }
+    });
+  }
 
-    try {
-      new Notification(title, opts);
-      return Promise.resolve(true);
-    } catch (e) {
-      return Promise.resolve(false);
+  function postToSw(msg) {
+    if (!("serviceWorker" in navigator) || !isSecure()) return;
+    if (navigator.serviceWorker.controller) {
+      try { navigator.serviceWorker.controller.postMessage(msg); } catch (e) {}
+      return;
     }
+    getActiveSwRegistration().then(function (reg) {
+      const target = reg && (reg.active || reg.waiting || reg.installing);
+      if (target) {
+        try { target.postMessage(msg); } catch (e) {}
+      }
+    });
+  }
+
+  function scheduleBackgroundRest(endTimeMs, profileName) {
+    postToSw({
+      type: "SCHEDULE_REST",
+      endTime: endTimeMs,
+      profileName: profileName || ""
+    });
+  }
+
+  function cancelBackgroundRest() {
+    postToSw({ type: "CANCEL_REST" });
   }
 
   function notifyRestDone(profileName) {
+    cancelBackgroundRest();
     const who = profileName ? profileName + ", " : "";
     return sendNotification(
-      "Dinlenme Bitti",
+      "Dinlenme Bitti!",
       who + "sıradaki sete hazırsın. Haydi devam!",
-      "defter-rest-timer"
+      "defter-rest-timer",
+      false
     );
   }
 
@@ -5384,16 +5488,13 @@ html, body {
     const nowMins = now.getHours() * 60 + now.getMinutes();
     const targetMins = targetH * 60 + targetM;
 
-    // Trigger cleanly when target time arrives (within a 2-hour window)
     if (nowMins >= targetMins && nowMins <= targetMins + 120) {
       const matchDay = (profile.data && profile.data.program || []).find(function (d) { return d.label === todayTr; });
-      const title = matchDay
-        ? "Bugün " + matchDay.name + " Günü"
-        : "Bugün Antrenman Günü";
+      const title = matchDay ? "Bugün " + matchDay.name + " Günü" : "Bugün Antrenman Günü";
       const body = profile.name + ", " + todayTr + " antrenmanı zamanı (" + r.time + "). Hazırsan başlayalım!";
       r.lastFiredDate = todayKey;
       if (onUpdated) onUpdated();
-      sendNotification(title, body, "defter-workout-reminder");
+      sendNotification(title, body, "defter-workout-reminder", false);
     }
   }
 
@@ -5415,10 +5516,6 @@ html, body {
     return d;
   }
 
-  /**
-   * Generates a real recurring iCalendar (.ics) file for Google/Xiaomi/Apple Calendar
-   * so reminders work natively on the phone even when the app is completely closed.
-   */
   function buildCalendarIcs(profile) {
     const r = (profile && profile.reminders) || defaultRemindersForProfile(profile);
     const days = Array.isArray(r.days) && r.days.length ? r.days : ["Pazartesi", "Çarşamba", "Cuma"];
@@ -5479,10 +5576,16 @@ html, body {
   }
 
   window.Idman.notifications = {
+    isSecure: isSecure,
     isSupported: isSupported,
     getPermission: getPermission,
+    unlockAudio: unlockAudio,
+    triggerVibration: triggerVibration,
+    playAlertSound: playAlertSound,
     requestPermission: requestPermission,
     sendNotification: sendNotification,
+    scheduleBackgroundRest: scheduleBackgroundRest,
+    cancelBackgroundRest: cancelBackgroundRest,
     notifyRestDone: notifyRestDone,
     defaultRemindersForProfile: defaultRemindersForProfile,
     checkScheduledReminder: checkScheduledReminder,
@@ -5706,7 +5809,9 @@ html, body {
   let badgeBannerTimer = null;
   let demoAnimTimer = null;
   let timerInterval = null;
-  let timerRemaining = 0;
+  let timerEndTime = 0;
+  let lastRenderedSec = -1;
+  let wakeLockSentinel = null;
 
   const mainEl = document.getElementById("main-content");
   const modalRoot = document.getElementById("modal-root");
@@ -6058,11 +6163,32 @@ html, body {
     document.getElementById("btn-manage-profiles").addEventListener("click", openProfileManagerModal);
   }
 
-  // ---------- Rest Timer ----------
+  // ---------- Rest Timer (Timestamp-based: never freezes when locked/backgrounded) ----------
   function formatTime(sec) {
-    const m = Math.floor(sec / 60);
-    const s = sec % 60;
+    const clamped = Math.max(0, Math.ceil(sec));
+    const m = Math.floor(clamped / 60);
+    const s = clamped % 60;
     return m + ":" + (s < 10 ? "0" + s : s);
+  }
+
+  function acquireWakeLock() {
+    try {
+      if ("wakeLock" in navigator && navigator.wakeLock && !wakeLockSentinel && document.visibilityState === "visible") {
+        navigator.wakeLock.request("screen").then(function (sentinel) {
+          wakeLockSentinel = sentinel;
+          sentinel.addEventListener("release", function () { wakeLockSentinel = null; });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+
+  function releaseWakeLock() {
+    try {
+      if (wakeLockSentinel) {
+        wakeLockSentinel.release().catch(function () {});
+        wakeLockSentinel = null;
+      }
+    } catch (e) {}
   }
 
   function notifyRestFinished() {
@@ -6070,77 +6196,142 @@ html, body {
     if (notifications) {
       notifications.notifyRestDone(p ? p.name : "");
     }
-    try {
-      if (navigator.vibrate) navigator.vibrate([120, 70, 120]);
-    } catch (e) {}
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      const ctx = new AC();
-      const now = ctx.currentTime;
-      [660, 880].forEach(function (freq, idx) {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-        gain.gain.setValueAtTime(0.08, now + idx * 0.14);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.22);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + idx * 0.14);
-        osc.stop(now + idx * 0.14 + 0.24);
-      });
-    } catch (e) {}
   }
 
-  function startRestTimer(seconds) {
-    if (!store.restEnabled) return;
-    stopRestTimer(false);
-    timerRemaining = seconds || store.restSeconds || 90;
-    renderTimerBar(false);
-    timerInterval = setInterval(function () {
-      timerRemaining--;
-      if (timerRemaining <= 0) {
-        timerRemaining = 0;
-        clearInterval(timerInterval);
-        timerInterval = null;
-        renderTimerBar(true);
-        notifyRestFinished();
-        setTimeout(function () {
-          if (!timerInterval && timerRemaining === 0) stopRestTimer(true);
-        }, 5000);
-      } else {
-        renderTimerBar(false);
-      }
-    }, 1000);
+  function syncRestTimer() {
+    if (!timerEndTime) return;
+    const msLeft = timerEndTime - Date.now();
+    if (msLeft <= 0) {
+      timerEndTime = 0;
+      lastRenderedSec = -1;
+      store.activeTimerEnd = null;
+      persist();
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+      releaseWakeLock();
+      renderTimerBar(true, 0);
+      notifyRestFinished();
+      setTimeout(function () {
+        if (!timerEndTime) stopRestTimer(true);
+      }, 6000);
+      return;
+    }
+    const secLeft = Math.ceil(msLeft / 1000);
+    if (secLeft !== lastRenderedSec) {
+      lastRenderedSec = secLeft;
+      renderTimerBar(false, secLeft);
+    }
+  }
+
+  function formatClockHHMM(ts) {
+    const d = new Date(ts);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  function isIosDevice() {
+    try {
+      return /iPhone|iPad|iPod/i.test(navigator.userAgent || "") ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    } catch (e) { return false; }
+  }
+
+  function triggerIosShortcutTimer(seconds) {
+    const sec = Math.max(5, Math.round(Number(seconds) || store.restSeconds || 90));
+    const url = "shortcuts://run-shortcut?name=DefterSayac&input=text&text=" + encodeURIComponent(String(sec));
+    // Using a temporary anchor click works reliably inside iOS standalone PWA
+    const a = document.createElement("a");
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function startRestTimer(seconds, existingEndTime) {
+    if (!store.restEnabled && !existingEndTime) return;
+    if (notifications) notifications.unlockAudio();
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+
+    const durSec = seconds || store.restSeconds || 90;
+    timerEndTime = existingEndTime || (Date.now() + durSec * 1000);
+    lastRenderedSec = -1;
+    store.activeTimerEnd = timerEndTime;
+    persist();
+
+    const p = getProfile();
+    if (notifications) notifications.scheduleBackgroundRest(timerEndTime, p ? p.name : "");
+    acquireWakeLock();
+    syncRestTimer();
+    timerInterval = setInterval(syncRestTimer, 250);
+
+    // Optional automatic iPhone native Clock Timer via Apple Shortcuts
+    if (!existingEndTime && store.iosShortcutAuto) {
+      setTimeout(function () { triggerIosShortcutTimer(durSec); }, 120);
+    }
   }
 
   function stopRestTimer(hide) {
-    if (timerInterval) {
-      clearInterval(timerInterval);
-      timerInterval = null;
+    if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    timerEndTime = 0;
+    lastRenderedSec = -1;
+    if (store.activeTimerEnd) {
+      store.activeTimerEnd = null;
+      persist();
     }
+    if (notifications) notifications.cancelBackgroundRest();
+    releaseWakeLock();
     if (hide !== false) {
       timerBarEl.classList.add("hidden");
       timerBarEl.innerHTML = "";
     }
   }
 
-  function renderTimerBar(isDone) {
+  function restoreActiveTimerIfAny() {
+    if (!store.activeTimerEnd) return;
+    const end = Number(store.activeTimerEnd);
+    const now = Date.now();
+    if (end > now) {
+      startRestTimer(null, end);
+    } else if (now - end < 600000) {
+      // Timer finished while phone was locked or app was closed!
+      timerEndTime = end;
+      syncRestTimer();
+    } else {
+      store.activeTimerEnd = null;
+      persist();
+    }
+  }
+
+  function renderTimerBar(isDone, secLeft) {
     timerBarEl.classList.remove("hidden");
     timerBarEl.classList.toggle("done", Boolean(isDone));
+    const endLabel = !isDone && timerEndTime ? " · " + formatClockHHMM(timerEndTime) : "";
+    const showIosBtn = !isDone && (isIosDevice() || Boolean(store.iosShortcutAuto));
     timerBarEl.innerHTML = `
       <div class="timer-left">
-        <span class="timer-val">${isDone ? "Hazır" : formatTime(timerRemaining)}</span>
-        <span class="timer-lbl">${isDone ? "Dinlenme bitti" : "Dinlenme"}</span>
+        <span class="timer-val">${isDone ? "Hazır" : formatTime(secLeft)}</span>
+        <span class="timer-lbl num">${isDone ? "Dinlenme bitti" : "Dinlenme" + endLabel}</span>
       </div>
       <div class="timer-actions">
-        ${isDone ? "" : `<button class="btn btn-xs" id="t-plus">+15 sn</button>`}
+        ${showIosBtn ? `<button class="btn btn-xs btn-primary" id="t-ios" title="iPhone Kilit Ekranı sayacını başlat">iOS Sayaç</button>` : ""}
+        ${isDone ? "" : `<button class="btn btn-xs" id="t-plus">+15</button>`}
         <button class="btn btn-xs" id="t-close">${isDone ? "Tamam" : "Atla"}</button>
       </div>
     `;
+    const iosBtn = document.getElementById("t-ios");
+    if (iosBtn) iosBtn.addEventListener("click", function () {
+      const rem = timerEndTime ? Math.max(5, Math.ceil((timerEndTime - Date.now()) / 1000)) : (store.restSeconds || 90);
+      triggerIosShortcutTimer(rem);
+    });
     const plus = document.getElementById("t-plus");
-    if (plus) plus.addEventListener("click", function () { timerRemaining += 15; renderTimerBar(false); });
+    if (plus) plus.addEventListener("click", function () {
+      if (!timerEndTime) return;
+      timerEndTime += 15000;
+      store.activeTimerEnd = timerEndTime;
+      lastRenderedSec = -1;
+      persist();
+      const p = getProfile();
+      if (notifications) notifications.scheduleBackgroundRest(timerEndTime, p ? p.name : "");
+      syncRestTimer();
+    });
     const close = document.getElementById("t-close");
     if (close) close.addEventListener("click", function () { stopRestTimer(true); });
   }
@@ -7984,9 +8175,11 @@ html, body {
       ? '<span class="pill pill-up">Açık</span>'
       : perm === "denied"
         ? '<span class="pill pill-down">Engelli</span>'
-        : perm === "unsupported"
-          ? '<span class="pill pill-new">Desteklenmiyor</span>'
-          : '<span class="pill pill-hold">İzin bekleniyor</span>';
+        : perm === "insecure"
+          ? '<span class="pill pill-hold">HTTPS Gerekli</span>'
+          : perm === "unsupported"
+            ? '<span class="pill pill-new">Desteklenmiyor</span>'
+            : '<span class="pill pill-hold">İzin bekleniyor</span>';
 
     const shortDays = [
       ["Pazartesi", "Pzt"],
@@ -8018,7 +8211,12 @@ html, body {
           </div>
         </div>
 
-        ${perm === "denied" ? `<p class="small" style="color:var(--down);margin:6px 0;">Bildirimler tarayıcı ayarlarından engellenmiş. Adres çubuğundaki kilit simgesinden izin verebilirsin.</p>` : ""}
+        ${perm === "denied" ? `<p class="small" style="color:var(--down);margin:6px 0;">Bildirimler tarayıcı ayarlarından engellenmiş. Site ayarlarından bildirim iznini açabilirsin.</p>` : ""}
+        ${perm === "insecure" ? `<p class="small" style="color:var(--hold);margin:6px 0;">Telefon bildirimleri yalnızca <strong>HTTPS</strong> (GitHub Pages) üzerinden çalışır. Yerel IP (http://192.168...) üzerinden tarayıcı bildirimleri güvenlik nedeniyle engeller; ancak ses, titreşim ve .ics takvim çalışır.</p>` : ""}
+
+        <div style="display:flex;gap:8px;padding:10px 0;border-bottom:1px solid var(--hairline);">
+          <button class="btn btn-sm" id="btn-test-vibe-notif" style="flex:1;">Titreşim & Bildirim Dene</button>
+        </div>
 
         <div class="setting-row">
           <div>
@@ -8052,6 +8250,28 @@ html, body {
           </div>
         </div>
 
+        <div style="padding:12px 0;border-bottom:1px solid var(--hairline);">
+          <div class="setting-row" style="padding:0 0 10px;border:none;">
+            <div>
+              <div style="font-weight:700;">iPhone Kilit Ekranı Sayacı (Kestirme)</div>
+              <div class="small muted">Ekran kilitliyken bile kesin alarm + titreşim</div>
+            </div>
+            <div class="feel-group">
+              <button class="feel-btn ${store.iosShortcutAuto ? "active" : ""}" data-ios-auto="1">Otomatik</button>
+              <button class="feel-btn ${!store.iosShortcutAuto ? "active" : ""}" data-ios-auto="0">Manuel</button>
+            </div>
+          </div>
+          <div style="background:var(--surface-elev);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--ink-muted);line-height:1.5;margin-bottom:8px;">
+            <strong style="color:var(--ink);">1 kerelik kurulum (20 sn):</strong><br/>
+            1. iPhone'da <strong>Kestirmeler</strong> uygulamasını aç → <strong>+</strong> bas.<br/>
+            2. Adını tam olarak <strong>DefterSayac</strong> yap.<br/>
+            3. <strong>Girişten Sayı Al</strong> (<em>Get Numbers from Input</em>) ekle.<br/>
+            4. <strong>Sayaç Başlat</strong> (<em>Start Timer</em>) ekle → süreye <strong>Sayılar</strong>, birime <strong>Saniye</strong> seç → Bitti.<br/>
+            <span style="opacity:0.8;">(İstersen en alta <strong>Uygulamayı Aç</strong> ekleyip Defter'e otomatik dönebilirsin.)</span>
+          </div>
+          <button class="btn btn-sm" id="btn-test-ios-shortcut" style="width:100%;">DefterSayac Kestirmesini Dene (10 sn)</button>
+        </div>
+
         <div style="padding-top:12px;display:flex;flex-direction:column;gap:8px;">
           <button class="btn btn-primary" id="btn-export-ics">Telefon Takvimine Ekle (.ics)</button>
           <p class="small muted" style="margin:0;line-height:1.45;">
@@ -8063,6 +8283,16 @@ html, body {
         <button class="btn" data-close-modal>Kapat</button>
       </div>
     `);
+
+    const testVibeBtn = document.getElementById("btn-test-vibe-notif");
+    if (testVibeBtn) {
+      testVibeBtn.addEventListener("click", function () {
+        notifications.unlockAudio();
+        notifications.sendNotification("Defter Bildirim Kontrolü", "Ses ve titreşim aktif — dinlenme bitince böyle uyaracağım!", "defter-test", false).then(function (sent) {
+          toast(sent ? "Bildirim ve titreşim gönderildi" : "Ses ve titreşim çaldı");
+        });
+      });
+    }
 
     const reqBtn = document.getElementById("btn-req-notif");
     if (reqBtn) {
@@ -8131,6 +8361,22 @@ html, body {
       toast("Program günleriyle eşleştirildi");
       openRemindersModal();
     });
+
+    modalRoot.querySelectorAll("[data-ios-auto]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        store.iosShortcutAuto = btn.dataset.iosAuto === "1";
+        persist();
+        toast(store.iosShortcutAuto ? "Set kaydedince iPhone sayacı otomatik açılacak" : "iPhone sayacı manuel (butonla) açılacak");
+        openRemindersModal();
+      });
+    });
+
+    const testIosBtn = document.getElementById("btn-test-ios-shortcut");
+    if (testIosBtn) {
+      testIosBtn.addEventListener("click", function () {
+        triggerIosShortcutTimer(10);
+      });
+    }
 
     document.getElementById("btn-export-ics").addEventListener("click", function () {
       if (!r.days || !r.days.length) { toast("En az 1 gün seç"); return; }
@@ -8791,6 +9037,31 @@ html, body {
   document.getElementById("btn-reminders").addEventListener("click", openRemindersModal);
   document.getElementById("btn-export-quick").addEventListener("click", openSettingsModal);
 
+  // Instant timer & reminder resync whenever phone wakes up or app returns from background
+  function handleAppResume() {
+    if (document.visibilityState === "visible") {
+      const savedEnd = Number(store.activeTimerEnd || timerEndTime || 0);
+      if (savedEnd > 0) {
+        timerEndTime = savedEnd;
+        lastRenderedSec = -1;
+        // Always restart setInterval on iOS resume so WebKit never leaves a stalled timer!
+        if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+        if (savedEnd > Date.now()) {
+          acquireWakeLock();
+          syncRestTimer();
+          timerInterval = setInterval(syncRestTimer, 250);
+        } else {
+          syncRestTimer();
+        }
+      }
+      const p = getProfile();
+      if (p && notifications) notifications.checkScheduledReminder(p, persist);
+    }
+  }
+  document.addEventListener("visibilitychange", handleAppResume);
+  window.addEventListener("focus", handleAppResume);
+  window.addEventListener("pageshow", handleAppResume);
+
   // Check workout reminder schedule every 30s while app is open
   setInterval(function () {
     const p = getProfile();
@@ -8808,6 +9079,7 @@ html, body {
   }
 
   render();
+  restoreActiveTimerIfAny();
 })();
 
   </script>

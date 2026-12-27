@@ -1,4 +1,4 @@
-const CACHE_NAME = "defter-ios-v1";
+const CACHE_NAME = "defter-ios-v3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,8 @@ const ASSETS = [
   "./icon-192.png",
   "./icon-512.png"
 ];
+
+let restTimeout = null;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -20,6 +22,37 @@ self.addEventListener("activate", (event) => {
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data || {};
+  if (data.type === "CANCEL_REST") {
+    if (restTimeout) { clearTimeout(restTimeout); restTimeout = null; }
+    return;
+  }
+  if (data.type === "SCHEDULE_REST" && data.endTime) {
+    if (restTimeout) { clearTimeout(restTimeout); restTimeout = null; }
+    const delay = Math.max(0, Number(data.endTime) - Date.now());
+    const who = data.profileName ? data.profileName + ", " : "";
+    if (delay <= 310000) {
+      const p = new Promise((resolve) => {
+        restTimeout = setTimeout(() => {
+          restTimeout = null;
+          self.registration.showNotification("Dinlenme Bitti!", {
+            body: who + "sıradaki sete hazırsın. Haydi devam!",
+            icon: "./icon-192.png",
+            badge: "./icon-192.png",
+            tag: "defter-rest-timer",
+            renotify: true,
+            requireInteraction: true,
+            silent: false,
+            vibrate: [300, 120, 300, 120, 450]
+          }).catch(() => {}).finally(resolve);
+        }, delay);
+      });
+      if (event.waitUntil) event.waitUntil(p);
+    }
+  }
 });
 
 self.addEventListener("notificationclick", (event) => {
